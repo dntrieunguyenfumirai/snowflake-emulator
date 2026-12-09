@@ -1,5 +1,7 @@
 # Changelog
 
+## [v0.0.9](https://github.com/dntrieunguyenfumirai/snowflake-emulator/commits/v0.0.9) - 2026-12-09
+
 ## [v0.0.9](https://github.com/nnnkkk7/snowflake-emulator/compare/v0.0.8...v0.0.9) - 2026-01-19
 - chore: fix tagpr config by @nnnkkk7 in https://github.com/nnnkkk7/snowflake-emulator/pull/43
 
