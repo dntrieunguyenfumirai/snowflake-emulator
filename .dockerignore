@@ -1,0 +1,41 @@
+# Git
+.git
+.gitignore
+
+# Documentation (except README for reference)
+docs/
+*.md
+!README.md
+
+# Test files
+*_test.go
+coverage.out
+testdata/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# CI/CD
+.github/
+
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+snowflake-emulator
+
+# Database files
+*.db
+*.duckdb
+
+# Environment
+.env*
+.envrc
+
+# OS
+.DS_Store
+Thumbs.db
