@@ -3,6 +3,12 @@
 # Dockerfile
 # Multi-architecture build supporting AMD64 and ARM64
 # Uses QEMU emulation for cross-platform builds with CGO
+#
+# Used by:
+#   - compose.yaml                         (local development)
+#   - .github/workflows/ci.yaml            (Docker Build & Test)
+#   - .github/workflows/docker-publish.yml (release images, linux/amd64 + linux/arm64)
+#   - .github/workflows/deploy-gitops.yml  (gitops-platform: cts-api / snowflake-emulator, linux/amd64)
 
 # Stage 1: Build
 # Note: Do NOT use --platform=$BUILDPLATFORM here
@@ -31,31 +37,49 @@ RUN --mount=type=bind,source=.,target=/src,ro \
 # Stage 2: Runtime
 FROM debian:bookworm-slim
 
-# Install runtime dependencies and health check tools
+ARG VERSION=dev
+ARG COMMIT=unknown
+
+LABEL org.opencontainers.image.title="snowflake-emulator" \
+      org.opencontainers.image.description="Snowflake emulator backed by DuckDB" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${COMMIT}" \
+      org.opencontainers.image.licenses="MIT"
+
+# Install runtime dependencies, health check tools and an init process
+# (tini forwards SIGTERM so DuckDB can close its database file cleanly on `docker stop`)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    tini \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user for security
-RUN useradd -u 10001 -g root -d /nonexistent -s /usr/sbin/nologin --no-create-home snowflake
+# Create non-root user for security.
+# UID/GID 10001 match the gitops-platform StatefulSet (apps/cts-api/base/snowflake-emulator.yaml):
+#   runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, readOnlyRootFilesystem: true
+RUN groupadd -g 10001 snowflake \
+    && useradd -u 10001 -g 10001 -d /nonexistent -s /usr/sbin/nologin --no-create-home snowflake
 
 WORKDIR /app
 
-COPY --from=builder /snowflake-emulator .
+COPY --from=builder --chmod=0755 /snowflake-emulator .
 
 RUN mkdir -p /data/stages \
-    && chown -R snowflake:root /app /data
+    && chown -R 10001:10001 /data
 
-USER snowflake
+USER 10001:10001
 
+# Defaults match README / Makefile: in-memory DB.
+# For persistence (compose.yaml, Kubernetes): DB_PATH=/data/snowflake.db + a volume on /data
+# HOME=/tmp: the only writable path besides /data when the root filesystem is read-only
 ENV PORT=8080 \
     DB_PATH=":memory:" \
-    STAGE_DIR="/data/stages"
+    STAGE_DIR="/data/stages" \
+    HOME=/tmp
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT}/health || exit 1
 
-ENTRYPOINT ["./snowflake-emulator"]
+ENTRYPOINT ["/usr/bin/tini", "--", "./snowflake-emulator"]
