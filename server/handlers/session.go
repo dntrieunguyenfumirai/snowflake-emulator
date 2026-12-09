@@ -77,15 +77,24 @@ func (h *SessionHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Set default database/schema if not provided
-	database := req.Data.DatabaseName
+	// Snowflake drivers (Python connector, JDBC, gosnowflake) pass databaseName,
+	// schemaName, warehouse, and roleName as URL query parameters on login-request.
+	// Fall back to query parameters when the JSON body omits them.
+	q := r.URL.Query()
+	database := normalizeLoginIdent(firstNonEmpty(req.Data.DatabaseName, q.Get("databaseName")))
 	if database == "" {
 		database = config.DefaultDatabase
 	}
 
-	schema := req.Data.SchemaName
+	schema := normalizeLoginIdent(firstNonEmpty(req.Data.SchemaName, q.Get("schemaName")))
 	if schema == "" {
 		schema = config.DefaultSchema
+	}
+
+	warehouse := normalizeLoginIdent(firstNonEmpty(req.Data.WarehouseName, q.Get("warehouse"), q.Get("warehouseName")))
+	role := normalizeLoginIdent(firstNonEmpty(req.Data.RoleName, q.Get("roleName")))
+	if role == "" {
+		role = config.DefaultRole
 	}
 
 	ctx := r.Context()
@@ -148,11 +157,7 @@ func (h *SessionHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	// Every role has full read/write access in the emulator; whatever the
 	// client asks for is granted, ACCOUNTADMIN when it asks for none.
-	role := req.Data.RoleName
-	if role == "" {
-		role = config.DefaultRole
-	}
-	_ = h.sessionMgr.UpdateSessionRoleWarehouse(ctx, sess.Token, role, req.Data.WarehouseName)
+	_ = h.sessionMgr.UpdateSessionRoleWarehouse(ctx, sess.Token, role, warehouse)
 
 	// Build success response
 	resp := types.LoginResponse{
@@ -167,7 +172,7 @@ func (h *SessionHandler) Login(w http.ResponseWriter, r *http.Request) {
 			SessionInfo: types.SessionInfo{
 				DatabaseName:  database,
 				SchemaName:    schema,
-				WarehouseName: req.Data.WarehouseName,
+				WarehouseName: warehouse,
 				RoleName:      role,
 			},
 		},
@@ -404,4 +409,24 @@ func extractToken(r *http.Request) string {
 	}
 
 	return ""
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// normalizeLoginIdent applies Snowflake identifier rules to login parameters:
+// double-quoted identifiers preserve case (with outer quotes stripped), while
+// unquoted identifiers are upper-cased.
+func normalizeLoginIdent(name string) string {
+	name = strings.TrimSpace(name)
+	if len(name) >= 2 && strings.HasPrefix(name, `"`) && strings.HasSuffix(name, `"`) {
+		return strings.ReplaceAll(name[1:len(name)-1], `""`, `"`)
+	}
+	return strings.ToUpper(name)
 }

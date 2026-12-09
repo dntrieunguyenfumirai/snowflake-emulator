@@ -486,3 +486,42 @@ func TestExtractToken(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionHandler_LoginQueryParams(t *testing.T) {
+	handler := setupTestHandler(t)
+
+	body, err := json.Marshal(types.LoginRequest{
+		Data: types.LoginRequestData{
+			LoginName: "testuser",
+			Password:  "testpass",
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal login request: %v", err)
+	}
+
+	req := httptest.NewRequest(
+		http.MethodPost,
+		`/session/v1/login-request?databaseName=stg&schemaName=%22BRZ_JP_TQG%22&warehouse=local&roleName=test`,
+		bytes.NewReader(body),
+	)
+	w := httptest.NewRecorder()
+	handler.Login(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+	}
+
+	var resp types.LoginResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if !resp.Success || resp.Data == nil {
+		t.Fatalf("expected successful login, got %+v", resp)
+	}
+
+	si := resp.Data.SessionInfo
+	if si.DatabaseName != "STG" || si.SchemaName != "BRZ_JP_TQG" || si.WarehouseName != "LOCAL" || si.RoleName != "TEST" {
+		t.Errorf("SessionInfo = %+v, want {STG BRZ_JP_TQG LOCAL TEST}", si)
+	}
+}

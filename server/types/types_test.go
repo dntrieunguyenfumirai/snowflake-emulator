@@ -134,6 +134,10 @@ func TestQueryResponseJSON(t *testing.T) {
 	if !strings.Contains(string(data), `["2",null]`) {
 		t.Errorf("Expected NULL encoded as JSON null, got %s", data)
 	}
+	// Scale=0 must be serialized explicitly for FIXED columns (required by Python connector).
+	if !strings.Contains(string(data), `"scale":0`) {
+		t.Errorf("Expected scale:0 to be serialized explicitly, got %s", data)
+	}
 }
 
 func strPtr(s string) *string { return &s }

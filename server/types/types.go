@@ -138,13 +138,15 @@ type QuerySuccessData struct {
 }
 
 // ColumnMetadata describes a result column's type information.
+// Precision and Scale must always be serialized (including 0) because
+// snowflake-connector-python v4 requires "scale" on FIXED/NUMBER columns.
 type ColumnMetadata struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Length     int64  `json:"length,omitempty"`
 	ByteLength int64  `json:"byteLength,omitempty"`
-	Precision  int64  `json:"precision,omitempty"`
-	Scale      int64  `json:"scale,omitempty"`
+	Precision  int64  `json:"precision"`
+	Scale      int64  `json:"scale"`
 	Nullable   bool   `json:"nullable"`
 }
 
